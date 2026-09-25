@@ -5,6 +5,7 @@ export const MERCHANT_CLIENT_TRANSACTION_SESSION_BASE_FRAGMENT = gql(`
     id
     action
     kind
+    methodType
     status
     providerCode
     providerCustomerCode

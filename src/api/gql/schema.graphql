@@ -61,6 +61,19 @@ input AdminMerchantTransactionProviderUpdateSchema {
   credentials: JSON
 }
 
+type AdminMerchantTransactionProviderWebhookLogReprocessResult {
+  enqueued: [String!]!
+  inProgress: [String!]!
+  skipped: [String!]!
+}
+
+input AdminMerchantTransactionProviderWebhookLogReprocessSchema {
+  force: Boolean
+  merchantId: String
+  merchantTransactionProviderId: String
+  transactionProviderWebhookLogIds: [String!]!
+}
+
 input AdminMerchantUpdateSchema {
   addressCity: String
   addressCountry: COUNTRY_ISO_2
@@ -556,6 +569,8 @@ enum ENTITY_TYPE {
 }
 
 type ErrorLog {
+  actorType: LOG_ACTOR_TYPE
+  clientRequestId: String
   code: String
   createdAt: DateTimeISO!
   debug: JSON
@@ -567,6 +582,8 @@ type ErrorLog {
   message: String!
   method: String
   operation: String
+  origin: LOG_ORIGIN
+  parentSpanId: String
   path: String
   payload: JSON
   requestAgentInfo: JSON
@@ -576,9 +593,13 @@ type ErrorLog {
   resolvedByEmail: String
   responseContext: JSON
   responseData: JSON
+  serviceRevision: String
+  serviceVersion: String
   source: String
+  spanId: String
   stack: String
   statusCode: Int
+  traceId: String
   updatedAt: DateTimeISO!
   userEmail: String
   userId: String
@@ -599,12 +620,30 @@ type ErrorLogPaginationEdge {
 """
 The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf).
 """
-scalar JSON
+scalar JSON @specifiedBy(url: "http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf")
 
 enum LEGAL_IDENTIFIER_TYPE {
   EIN
   ITIN
   SSN
+}
+
+enum LOG_ACTOR_TYPE {
+  MERCHANT_API_KEY
+  MERCHANT_USER
+  PROVIDER
+  PUBLIC_CLIENT
+  SYSTEM
+  USER
+}
+
+enum LOG_ORIGIN {
+  CRON
+  GRAPHQL
+  JOB
+  REST
+  SCRIPT
+  WEBHOOK
 }
 
 enum MERCHANT_ENTITY_TYPE {
@@ -674,6 +713,44 @@ type Merchant {
   websiteUrl: String
 }
 
+type MerchantApiAuditLog {
+  actorType: LOG_ACTOR_TYPE
+  clientRequestId: String
+  createdAt: DateTimeISO!
+  error: JSON
+  id: ID!
+  merchantApiKeyId: String
+  merchantId: String
+  merchantName: String
+  method: String
+  operation: String
+  origin: LOG_ORIGIN
+  parentSpanId: String
+  path: String
+  procedure: String
+  requestAgentInfo: JSON
+  requestData: JSON
+  responseData: JSON
+  serviceRevision: String
+  serviceVersion: String
+  spanId: String
+  succeeded: Boolean
+  traceId: String
+  truncated: Boolean
+  updatedAt: DateTimeISO!
+}
+
+type MerchantApiAuditLogPaginationConnection {
+  edges: [MerchantApiAuditLogPaginationEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type MerchantApiAuditLogPaginationEdge {
+  cursor: ConnectionCursor!
+  node: MerchantApiAuditLog!
+}
+
 input MerchantApiClientTransactionAddPaymentMethodSessionStartSchema {
   billing: BillingDataSchema!
   currency: CURRENCY!
@@ -681,6 +758,7 @@ input MerchantApiClientTransactionAddPaymentMethodSessionStartSchema {
   device: DeviceDataSchema
   merchantInternalCustomerCode: String
   merchantInternalTransactionCode: String!
+  methodType: PAYMENT_METHOD
   shipping: ShippingDataSchema
   user: UserDataSchema
 }
@@ -706,6 +784,7 @@ input MerchantApiClientTransactionPaymentSessionStartSchema {
   device: DeviceDataSchema
   merchantInternalCustomerCode: String
   merchantInternalTransactionCode: String!
+  methodType: PAYMENT_METHOD
   shipping: ShippingDataSchema
   storePaymentMethod: Boolean!
   user: UserDataSchema
@@ -830,6 +909,7 @@ type MerchantClientTransactionSession {
   kind: CLIENT_TRANSACTION_SESSION_KIND!
   merchantInternalCustomerCode: String
   merchantInternalTransactionCode: String
+  methodType: PAYMENT_METHOD
   payload: JSON!
   paymentMethod: MerchantCustomerPaymentMethod
   paymentMethodId: String
@@ -978,6 +1058,17 @@ input MerchantCustomerCreateSchema {
   lastName: String
   merchantInternalCustomerCode: String
   phone: String
+}
+
+type MerchantCustomerPaginationConnection {
+  edges: [MerchantCustomerPaginationEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type MerchantCustomerPaginationEdge {
+  cursor: ConnectionCursor!
+  node: MerchantCustomer!
 }
 
 type MerchantCustomerPaymentMethod {
@@ -1448,6 +1539,47 @@ type MerchantUser {
   userId: String!
 }
 
+type MerchantUserAuditLog {
+  actorType: LOG_ACTOR_TYPE
+  clientRequestId: String
+  createdAt: DateTimeISO!
+  error: JSON
+  id: ID!
+  merchantId: String
+  merchantName: String
+  merchantUserId: String
+  merchantUserRole: String
+  method: String
+  operation: String
+  origin: LOG_ORIGIN
+  parentSpanId: String
+  path: String
+  procedure: String
+  requestAgentInfo: JSON
+  requestData: JSON
+  responseData: JSON
+  serviceRevision: String
+  serviceVersion: String
+  spanId: String
+  succeeded: Boolean
+  traceId: String
+  truncated: Boolean
+  updatedAt: DateTimeISO!
+  userEmail: String
+  userId: String
+}
+
+type MerchantUserAuditLogPaginationConnection {
+  edges: [MerchantUserAuditLogPaginationEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type MerchantUserAuditLogPaginationEdge {
+  cursor: ConnectionCursor!
+  node: MerchantUserAuditLog!
+}
+
 type MerchantUserInvitation {
   acceptedAt: DateTimeISO
   canceledAt: DateTimeISO
@@ -1503,6 +1635,7 @@ type Mutation {
   adminMerchantTransactionProviderCreate(data: AdminMerchantTransactionProviderCreateSchema!): MerchantTransactionProvider!
   adminMerchantTransactionProviderUpdate(data: AdminMerchantTransactionProviderUpdateSchema!, merchantTransactionProviderId: String!): MerchantTransactionProvider!
   adminMerchantTransactionProviderUpdateStatus(merchantTransactionProviderId: String!, status: MERCHANT_TRANSACTION_PROVIDER_STATUS!): MerchantTransactionProvider!
+  adminMerchantTransactionProviderWebhookLogsReprocess(data: AdminMerchantTransactionProviderWebhookLogReprocessSchema!): AdminMerchantTransactionProviderWebhookLogReprocessResult!
   adminMerchantUpdate(data: AdminMerchantUpdateSchema!, merchantId: String!): Merchant!
   adminMerchantUpdateStatus(merchantId: String!, status: MERCHANT_STATUS!): Merchant!
   adminMerchantUserCreate(data: AdminMerchantUserCreateSchema!, merchantId: String!): MerchantUser!
@@ -1731,6 +1864,80 @@ type Mutation {
   userUpdateData(data: UserUpdateDataSchema!): User!
 }
 
+enum NOTIFICATION_CHANNEL {
+  EMAIL
+  SMS
+}
+
+enum NOTIFICATION_FEATURE_TYPE {
+  ADMIN_MERCHANT_TRANSACTION_PROVIDER_APPLICATION_CREATED
+  MERCHANT_EMAIL_CHANGED
+  MERCHANT_EMAIL_VERIFICATION
+  MERCHANT_PHONE_CHANGED
+  MERCHANT_PHONE_VERIFICATION
+  USER_CREATED
+  USER_EMAIL_CHANGED
+  USER_EMAIL_VERIFICATION
+  USER_PASSWORD_CHANGED
+  USER_PASSWORD_CHANGE_VERIFICATION
+  USER_PASSWORD_RESET
+  USER_PASSWORD_RESET_VERIFICATION
+  USER_PHONE_CHANGED
+  USER_PHONE_VERIFICATION
+  USER_SIGN_UP_EMAIL_VERIFICATION
+}
+
+enum NOTIFICATION_PROVIDER {
+  EMAIL_CUSTOMER_IO
+  PENDING
+  SMS_AWS_SNS
+}
+
+enum NOTIFICATION_RECIPIENT_TYPE {
+  MERCHANT
+  USER
+}
+
+enum NOTIFICATION_SENDER_TYPE {
+  MERCHANT
+  SYSTEM
+}
+
+type Notification {
+  canceledAt: DateTimeISO
+  channel: NOTIFICATION_CHANNEL!
+  createdAt: DateTimeISO!
+  failedAt: DateTimeISO
+  featureCode: String!
+  featureType: NOTIFICATION_FEATURE_TYPE!
+  hash: String!
+  id: ID!
+  openedAt: DateTimeISO
+  provider: NOTIFICATION_PROVIDER!
+  providerCode: String
+  providerError: String
+  providerLastVerifiedAt: DateTimeISO
+  recipientId: String
+  recipientType: NOTIFICATION_RECIPIENT_TYPE!
+  resendDelaySeconds: Float!
+  senderId: String
+  senderType: NOTIFICATION_SENDER_TYPE!
+  sentAt: DateTimeISO
+  target: String!
+  updatedAt: DateTimeISO!
+}
+
+type NotificationPaginationConnection {
+  edges: [NotificationPaginationEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type NotificationPaginationEdge {
+  cursor: ConnectionCursor!
+  node: Notification!
+}
+
 enum PAYMENT_METHOD {
   ACH
   CARD
@@ -1765,20 +1972,60 @@ type PageInfo {
 }
 
 type Query {
+  adminAuthenticator(authenticatorId: String!): Authenticator!
   adminAuthenticators(after: ConnectionCursor, before: ConnectionCursor, entityId: String, entityType: AUTHENTICATOR_ENTITY_TYPE, first: Int, id: String, last: Int, skip: Int, sorting: [SortingFieldSchema!], status: AUTHENTICATOR_STATUS, take: Int, type: AUTHENTICATOR_TYPE): AuthenticatorPaginationConnection!
-  adminErrorLogs(after: ConnectionCursor, before: ConnectionCursor, code: String, environment: String, first: Int, handler: String, id: String, key: String, last: Int, merchantId: String, message: String, method: String, operation: String, path: String, resolved: Boolean, resolvedByEmail: String, skip: Int, sorting: [SortingFieldSchema!], source: String, statusCode: Int, take: Int, userEmail: String, userId: String, version: String): ErrorLogPaginationConnection!
+  adminErrorLog(errorLogId: String!): ErrorLog!
+  adminErrorLogs(code: String, environment: String, handler: String, id: String, key: String, merchantId: String, message: String, method: String, operation: String, path: String, resolved: Boolean, resolvedByEmail: String, skip: Int, sorting: [SortingFieldSchema!], source: String, statusCode: Int, take: Int, traceId: String, userEmail: String, userId: String, version: String): ErrorLogPaginationConnection!
   adminMerchant(merchantId: String!): Merchant!
+  adminMerchantApiAuditLog(merchantApiAuditLogId: String!, merchantId: String): MerchantApiAuditLog!
+  adminMerchantApiAuditLogs(id: String, merchantApiKeyId: String, merchantId: String, merchantName: String, method: String, operation: String, path: String, procedure: String, skip: Int, sorting: [SortingFieldSchema!], succeeded: Boolean, take: Int, traceId: String): MerchantApiAuditLogPaginationConnection!
   adminMerchantApiKey(merchantApiKeyId: String!): MerchantApiKey!
   adminMerchantApiKeys(after: ConnectionCursor, before: ConnectionCursor, first: Int, last: Int, merchantId: String!, skip: Int, sorting: [SortingFieldSchema!], take: Int): MerchantApiKeyPaginationConnection!
+  adminMerchantClientTransactionSession(merchantClientTransactionSessionId: String!, merchantId: String): MerchantClientTransactionSession!
+  adminMerchantClientTransactionSessions(action: TRANSACTION_ACTION, after: ConnectionCursor, amount: BigInt, before: ConnectionCursor, canceled: Boolean, completed: Boolean, currency: CURRENCY, customerId: String, first: Int, hasProviderError: Boolean, id: String, kind: CLIENT_TRANSACTION_SESSION_KIND, last: Int, merchantId: String, merchantInternalCustomerCode: String, merchantInternalTransactionCode: String, paymentMethodId: String, paymentPlanId: String, providerCode: String, providerCustomerCode: String, providerStatus: CLIENT_TRANSACTION_SESSION_STATUS, skip: Int, sorting: [SortingFieldSchema!], started: Boolean, take: Int, token: String, transactionProviderId: String): MerchantClientTransactionSessionPaginationConnection!
+  adminMerchantCustomer(merchantCustomerId: String!, merchantId: String): MerchantCustomer!
+  adminMerchantCustomerPaymentMethod(merchantCustomerPaymentMethodId: String!, merchantId: String): MerchantCustomerPaymentMethod!
+  adminMerchantCustomerPaymentMethods(after: ConnectionCursor, before: ConnectionCursor, customerId: String, first: Int, hasProviderError: Boolean, id: String, initialTransactionId: String, isDefault: Boolean, last: Int, merchantId: String, merchantInternalCustomerCode: String, methodType: PAYMENT_METHOD, providerCode: String, skip: Int, sorting: [SortingFieldSchema!], take: Int, transactionProvider: TRANSACTION_PROVIDER, transactionProviderId: String): MerchantCustomerPaymentMethodPaginationConnection!
+  adminMerchantCustomerRemotePaymentMethod(merchantCustomerPaymentMethodId: String!): JSON!
+  adminMerchantCustomerRemotePaymentMethods(merchantCustomerId: String!, skip: Int, take: Int): [JSON!]!
+  adminMerchantCustomers(after: ConnectionCursor, before: ConnectionCursor, email: String, first: Int, hasProviderError: Boolean, id: String, last: Int, merchantId: String, merchantInternalCustomerCode: String, providerCode: String, skip: Int, sorting: [SortingFieldSchema!], take: Int, transactionProvider: TRANSACTION_PROVIDER, transactionProviderId: String): MerchantCustomerPaginationConnection!
+  adminMerchantPaymentPlan(merchantId: String, merchantPaymentPlanId: String!): MerchantPaymentPlan!
+  adminMerchantPaymentPlanTemplate(merchantId: String, merchantPaymentPlanTemplateId: String!): MerchantPaymentPlanTemplate!
+  adminMerchantPaymentPlanTemplates(after: ConnectionCursor, before: ConnectionCursor, currency: CURRENCY, first: Int, id: String, last: Int, merchantId: String, name: String, providerCode: String, providerParentTemplateCode: String, providerStatus: PAYMENT_PLAN_TEMPLATE_STATUS, skip: Int, sorting: [SortingFieldSchema!], take: Int, transactionProvider: TRANSACTION_PROVIDER, transactionProviderId: String): MerchantPaymentPlanTemplatePaginationConnection!
+  adminMerchantPaymentPlans(after: ConnectionCursor, before: ConnectionCursor, canceled: Boolean, currency: CURRENCY, customerId: String, ended: Boolean, first: Int, hasProviderError: Boolean, id: String, last: Int, merchantId: String, merchantInternalCustomerCode: String, merchantInternalPaymentPlanCode: String, paymentMethod: PAYMENT_METHOD, paymentMethodId: String, providerCode: String, providerCustomerCode: String, providerStatus: PAYMENT_PLAN_STATUS, skip: Int, sorting: [SortingFieldSchema!], started: Boolean, take: Int, templateId: String, transactionProvider: TRANSACTION_PROVIDER, transactionProviderId: String): MerchantPaymentPlanPaginationConnection!
+  adminMerchantRemoteClientTransactionSession(merchantClientTransactionSessionId: String!): JSON!
+  adminMerchantRemoteCustomer(merchantCustomerId: String!): JSON!
+  adminMerchantRemoteCustomers(email: String, firstName: String, lastName: String, merchantInternalCustomerCode: String, merchantTransactionProviderId: String!, phone: String, skip: Int, take: Int): JSON!
+  adminMerchantRemotePaymentPlan(merchantPaymentPlanId: String!): JSON!
+  adminMerchantRemotePaymentPlanTemplate(merchantPaymentPlanTemplateId: String!): JSON!
+  adminMerchantRemotePaymentPlanTemplates(merchantTransactionProviderId: String!, skip: Int, take: Int): [JSON!]!
+  adminMerchantRemotePaymentPlans(merchantTransactionProviderId: String!, skip: Int, take: Int): [JSON!]!
+  adminMerchantRemoteTransaction(merchantInternalTransactionCode: String, merchantTransactionProviderId: String!, providerCode: String): JSON!
+  adminMerchantRemoteTransactionExists(merchantInternalTransactionCode: String!, merchantTransactionProviderId: String!): Boolean
+  adminMerchantTransaction(merchantId: String, merchantTransactionId: String!): MerchantTransaction!
   adminMerchantTransactionProvider(merchantTransactionProviderId: String!): MerchantTransactionProvider!
   adminMerchantTransactionProviderApplication(merchantTransactionProviderApplicationId: String!): MerchantTransactionProviderApplication!
   adminMerchantTransactionProviderApplications(after: ConnectionCursor, before: ConnectionCursor, closed: Boolean, first: Int, id: String, last: Int, merchantId: String, provider: TRANSACTION_PROVIDER, providerCode: String, skip: Int, sorting: [SortingFieldSchema!], started: Boolean, status: MERCHANT_TRANSACTION_PROVIDER_APPLICATION_STATUS, take: Int): MerchantTransactionProviderApplicationPaginationConnection!
   adminMerchantTransactionProviderCredential(merchantTransactionProviderId: String!): JSON!
+  adminMerchantTransactionProviderIntegrationLog(merchantId: String, merchantTransactionProviderId: String, transactionProviderIntegrationLogId: String!): TransactionProviderIntegrationLog!
+  adminMerchantTransactionProviderIntegrationLogs(id: String, merchantCustomerPaymentMethodCode: String, merchantId: String, merchantPaymentPlanCode: String, merchantPaymentPlanTransactionCode: String, merchantTransactionCode: String, merchantTransactionProviderId: String, provider: TRANSACTION_PROVIDER, skip: Int, sorting: [SortingFieldSchema!], succeeded: Boolean, take: Int, traceId: String, url: String): TransactionProviderIntegrationLogPaginationConnection!
+  adminMerchantTransactionProviderWebhookLog(merchantId: String, merchantTransactionProviderId: String, transactionProviderWebhookLogId: String!): TransactionProviderWebhookLog!
+  adminMerchantTransactionProviderWebhookLogs(errorCode: String, id: String, merchantCustomerPaymentMethodCode: String, merchantCustomerPaymentMethodId: String, merchantId: String, merchantPaymentPlanCode: String, merchantPaymentPlanId: String, merchantTransactionCode: String, merchantTransactionId: String, merchantTransactionProviderId: String, provider: TRANSACTION_PROVIDER, providerEventKey: String, responseDisposition: TRANSACTION_PROVIDER_WEBHOOK_RESPONSE, skip: Int, sorting: [SortingFieldSchema!], status: TRANSACTION_PROVIDER_WEBHOOK_LOG_STATUS, take: Int, traceId: String, url: String, webhookType: TRANSACTION_PROVIDER_WEBHOOK_TYPE): TransactionProviderWebhookLogPaginationConnection!
   adminMerchantTransactionProviders(after: ConnectionCursor, before: ConnectionCursor, first: Int, id: String, last: Int, merchantId: String, provider: TRANSACTION_PROVIDER, providerCode: String, skip: Int, sorting: [SortingFieldSchema!], status: MERCHANT_TRANSACTION_PROVIDER_STATUS, take: Int): MerchantTransactionProviderPaginationConnection!
+  adminMerchantTransactions(action: TRANSACTION_ACTION, actions: [TRANSACTION_ACTION!], after: ConnectionCursor, before: ConnectionCursor, canceled: Boolean, clientTransactionSessionId: String, code: String @deprecated(reason: "Use other identifiers instead."), currency: CURRENCY, customerId: String, disputed: Boolean, failed: Boolean, first: Int, hasProviderError: Boolean, id: String, last: Int, merchantId: String, merchantInternalCustomerCode: String, merchantInternalTransactionCode: String, paymentMethodCode: String, paymentMethodId: String, paymentMethodType: PAYMENT_METHOD, paymentPlanId: String, providerCode: String, providerRelatedCode: String, relatedTransactionId: String, reverted: Boolean, skip: Int, sorting: [SortingFieldSchema!], started: Boolean, status: TRANSACTION_STATUS, statuses: [TRANSACTION_STATUS!], succeeded: Boolean, take: Int, token: String @deprecated(reason: "Use Payment Session API instead."), transactionDateFrom: DateTimeISO, transactionDateTo: DateTimeISO, transactionProvider: TRANSACTION_PROVIDER, transactionProviderId: String): MerchantTransactionPaginationConnection!
   adminMerchantUser(merchantUserId: String!): MerchantUser!
+  adminMerchantUserAuditLog(merchantId: String, merchantUserAuditLogId: String!): MerchantUserAuditLog!
+  adminMerchantUserAuditLogs(after: ConnectionCursor, before: ConnectionCursor, first: Int, id: String, last: Int, merchantId: String, merchantName: String, merchantUserId: String, method: String, operation: String, path: String, procedure: String, skip: Int, sorting: [SortingFieldSchema!], succeeded: Boolean, take: Int, traceId: String, userId: String): MerchantUserAuditLogPaginationConnection!
+  adminMerchantUserInvitation(merchantId: String, merchantUserInvitationId: String!): MerchantUserInvitation!
+  adminMerchantUserInvitations(accepted: Boolean, after: ConnectionCursor, before: ConnectionCursor, canceled: Boolean, createdByMerchantUserId: String, email: String, expired: Boolean, first: Int, id: String, last: Int, merchantId: String, rejected: Boolean, role: MERCHANT_USER_ROLE, skip: Int, sorting: [SortingFieldSchema!], take: Int): MerchantUserInvitationPaginationConnection!
   adminMerchantUsers(after: ConnectionCursor, before: ConnectionCursor, first: Int, id: String, isEnabled: Boolean, last: Int, merchantId: String, role: MERCHANT_USER_ROLE, skip: Int, sorting: [SortingFieldSchema!], take: Int, userEmail: String, userId: String, userName: String): MerchantUserPaginationConnection!
   adminMerchants(addressCity: String, addressCountry: COUNTRY_ISO_2, addressPostalCode: String, addressState: String, after: ConnectionCursor, before: ConnectionCursor, email: String, entityType: MERCHANT_ENTITY_TYPE, first: Int, id: String, last: Int, legalIdentifier: String, legalIdentifierType: LEGAL_IDENTIFIER_TYPE, name: String, phone: String, publicId: String, skip: Int, sorting: [SortingFieldSchema!], status: MERCHANT_STATUS, take: Int, userId: String): MerchantPaginationConnection!
+  adminNotification(notificationId: String!): Notification!
+  adminNotifications(canceled: Boolean, channel: NOTIFICATION_CHANNEL, createdEndDate: DateTimeISO, createdStartDate: DateTimeISO, failed: Boolean, featureCode: String, featureType: NOTIFICATION_FEATURE_TYPE, hash: String, id: String, opened: Boolean, provider: NOTIFICATION_PROVIDER, providerCode: String, recipientId: String, recipientType: NOTIFICATION_RECIPIENT_TYPE, senderId: String, senderType: NOTIFICATION_SENDER_TYPE, sent: Boolean, skip: Int, sorting: [SortingFieldSchema!], take: Int, target: String): NotificationPaginationConnection!
+  adminUser(userId: String!): User!
   adminUsers(after: ConnectionCursor, before: ConnectionCursor, email: String, emailVerified: Boolean, first: Int, id: String, last: Int, name: String, phone: String, phoneVerified: Boolean, skip: Int, sorting: [SortingFieldSchema!], take: Int): UserPaginationConnection!
+  adminVerification(verificationId: String!): Verification!
+  adminVerifications(after: ConnectionCursor, before: ConnectionCursor, canceled: Boolean, completed: Boolean, expired: Boolean, first: Int, id: String, last: Int, recipientId: String, recipientType: VERIFICATION_RECIPIENT_TYPE, skip: Int, sorting: [SortingFieldSchema!], take: Int, target: String, targetType: VERIFICATION_TARGET_TYPE, type: VERIFICATION_TYPE): VerificationPaginationConnection!
   clientPublicTransactionGetPreSessionData(merchantPublicId: String!, transactionCode: String!, transactionId: String!): MerchantClientTransactionPreSessionData! @deprecated(reason: "Use query `clientPublicTransactionSessionBaseConfig` instead.")
   clientPublicTransactionSession(merchantPublicId: String!, transactionSessionId: String!): MerchantClientPublicTransactionSessionData!
   clientPublicTransactionSessionBaseConfig(merchantPublicId: String!, transactionProvider: TRANSACTION_PROVIDER, transactionSessionId: String): MerchantClientTransactionSessionBaseConfig!
@@ -1867,7 +2114,7 @@ type Query {
   userMerchantTransactionProviderApplications(after: ConnectionCursor, before: ConnectionCursor, closed: Boolean, first: Int, id: String, last: Int, merchantId: String, provider: TRANSACTION_PROVIDER, providerCode: String, skip: Int, sorting: [SortingFieldSchema!], started: Boolean, status: MERCHANT_TRANSACTION_PROVIDER_APPLICATION_STATUS, take: Int): MerchantTransactionProviderApplicationPaginationConnection!
   userMerchantTransactionProviderGetCredentialsSchema(format: TRANSACTION_PROVIDER_CREDENTIALS_SCHEMA_FORMAT!, merchantId: String, provider: TRANSACTION_PROVIDER!): JSON!
   userMerchantTransactionProviderIntegrationLog(authenticatorSessionId: String!, merchantId: String, transactionProviderIntegrationLogId: String!): TransactionProviderIntegrationLog!
-  userMerchantTransactionProviderIntegrationLogs(after: ConnectionCursor, authenticatorSessionId: String!, before: ConnectionCursor, first: Int, id: String, last: Int, merchantCustomerPaymentMethodCode: String, merchantId: String, merchantPaymentPlanCode: String, merchantPaymentPlanTransactionCode: String, merchantTransactionCode: String, merchantTransactionProviderId: String, provider: TRANSACTION_PROVIDER, skip: Int, sorting: [SortingFieldSchema!], succeeded: Boolean, take: Int, url: String): TransactionProviderIntegrationLogPaginationConnection!
+  userMerchantTransactionProviderIntegrationLogs(after: ConnectionCursor, authenticatorSessionId: String!, before: ConnectionCursor, first: Int, id: String, last: Int, merchantCustomerPaymentMethodCode: String, merchantId: String, merchantPaymentPlanCode: String, merchantPaymentPlanTransactionCode: String, merchantTransactionCode: String, merchantTransactionProviderId: String, provider: TRANSACTION_PROVIDER, skip: Int, sorting: [SortingFieldSchema!], succeeded: Boolean, take: Int, traceId: String, url: String): TransactionProviderIntegrationLogPaginationConnection!
   userMerchantTransactionProviders(after: ConnectionCursor, before: ConnectionCursor, first: Int, id: String, last: Int, merchantId: String, provider: TRANSACTION_PROVIDER, skip: Int, sorting: [SortingFieldSchema!], status: MERCHANT_TRANSACTION_PROVIDER_STATUS, take: Int): MerchantTransactionProviderPaginationConnection!
   userMerchantTransactions(action: TRANSACTION_ACTION, actions: [TRANSACTION_ACTION!], after: ConnectionCursor, before: ConnectionCursor, canceled: Boolean, clientTransactionSessionId: String, code: String @deprecated(reason: "Use other identifiers instead."), currency: CURRENCY, customerId: String, disputed: Boolean, failed: Boolean, first: Int, hasProviderError: Boolean, id: String, last: Int, merchantId: String, merchantInternalCustomerCode: String, merchantInternalTransactionCode: String, paymentMethodCode: String, paymentMethodId: String, paymentMethodType: PAYMENT_METHOD, paymentPlanId: String, providerCode: String, providerRelatedCode: String, relatedTransactionId: String, reverted: Boolean, skip: Int, sorting: [SortingFieldSchema!], started: Boolean, status: TRANSACTION_STATUS, statuses: [TRANSACTION_STATUS!], succeeded: Boolean, take: Int, token: String @deprecated(reason: "Use Payment Session API instead."), transactionDateFrom: DateTimeISO, transactionDateTo: DateTimeISO, transactionProvider: TRANSACTION_PROVIDER, transactionProviderId: String): MerchantTransactionPaginationConnection!
   userMerchants(addressCity: String, addressCountry: COUNTRY_ISO_2, addressPostalCode: String, addressState: String, after: ConnectionCursor, before: ConnectionCursor, email: String, entityType: MERCHANT_ENTITY_TYPE, first: Int, id: String, last: Int, legalIdentifier: String, legalIdentifierType: LEGAL_IDENTIFIER_TYPE, name: String, phone: String, publicId: String, skip: Int, sorting: [SortingFieldSchema!], status: MERCHANT_STATUS, take: Int): MerchantPaginationConnection!
@@ -1942,6 +2189,38 @@ enum TRANSACTION_PROVIDER_ENVIRONMENT {
   SANDBOX
 }
 
+enum TRANSACTION_PROVIDER_WEBHOOK_ATTEMPT_TRIGGER {
+  ADMIN_REPROCESS
+  INGEST
+  RETRY
+}
+
+enum TRANSACTION_PROVIDER_WEBHOOK_LOG_STATUS {
+  EXHAUSTED
+  FAILED
+  PROCESSED
+  RECEIVED
+  REJECTED
+  RETRYING
+  SKIPPED
+  UNHANDLED
+}
+
+enum TRANSACTION_PROVIDER_WEBHOOK_RESPONSE {
+  ACCEPTED
+  FAILED
+  REJECTED
+}
+
+enum TRANSACTION_PROVIDER_WEBHOOK_TYPE {
+  PAYMENT_PLAN
+  PAYMENT_PLAN_TRANSACTION
+  SESSION
+  SKIP
+  TRANSACTION
+  UNRECOGNIZED
+}
+
 enum TRANSACTION_STATUS {
   CANCELED
   DECLINED
@@ -1963,6 +2242,8 @@ input TotpReplacementConfirmPayloadSchema {
 }
 
 type TransactionProviderIntegrationLog {
+  actorType: LOG_ACTOR_TYPE
+  clientRequestId: String
   createdAt: DateTimeISO!
   id: ID!
   merchantCustomerPaymentMethodCode: String
@@ -1972,11 +2253,17 @@ type TransactionProviderIntegrationLog {
   merchantTransactionCode: String
   merchantTransactionProviderId: String
   metadata: JSON
+  origin: LOG_ORIGIN
+  parentSpanId: String
   payload: JSON
   provider: TRANSACTION_PROVIDER!
   request: JSON!
   response: JSON!
+  serviceRevision: String
+  serviceVersion: String
+  spanId: String
   succeeded: Boolean!
+  traceId: String
   updatedAt: DateTimeISO!
   url: String!
 }
@@ -1990,6 +2277,69 @@ type TransactionProviderIntegrationLogPaginationConnection {
 type TransactionProviderIntegrationLogPaginationEdge {
   cursor: ConnectionCursor!
   node: TransactionProviderIntegrationLog!
+}
+
+type TransactionProviderWebhookLog {
+  actorType: LOG_ACTOR_TYPE
+  clientRequestId: String
+  createdAt: DateTimeISO!
+  errorCode: String
+  errorContext: JSON
+  errorId: String
+  errorMessage: String
+  id: ID!
+  lastAttemptedAt: DateTimeISO
+  merchantCustomerPaymentMethodCode: String
+  merchantCustomerPaymentMethodId: String
+  merchantId: String
+  merchantPaymentPlanCode: String
+  merchantPaymentPlanId: String
+  merchantTransactionCode: String
+  merchantTransactionId: String
+  merchantTransactionProviderId: String
+  origin: LOG_ORIGIN
+  parentSpanId: String
+  processingAttempts: [TransactionProviderWebhookLogAttempt!]!
+  provider: TRANSACTION_PROVIDER!
+  providerEventKey: String
+  providerEventType: String
+  requestAgentInfo: JSON!
+  requestContext: JSON!
+  requestData: JSON!
+  responseDisposition: TRANSACTION_PROVIDER_WEBHOOK_RESPONSE
+  retryCount: Int!
+  schemaVersion: Int!
+  serviceRevision: String
+  serviceVersion: String
+  signatureVerifiedAt: DateTimeISO
+  skippedReason: String
+  spanId: String
+  status: TRANSACTION_PROVIDER_WEBHOOK_LOG_STATUS!
+  traceId: String
+  updatedAt: DateTimeISO!
+  url: String!
+  webhookType: TRANSACTION_PROVIDER_WEBHOOK_TYPE
+}
+
+type TransactionProviderWebhookLogAttempt {
+  attemptedAt: DateTimeISO!
+  errorCode: String
+  errorContext: JSON
+  errorId: String
+  errorMessage: String
+  succeeded: Boolean!
+  trigger: TRANSACTION_PROVIDER_WEBHOOK_ATTEMPT_TRIGGER!
+}
+
+type TransactionProviderWebhookLogPaginationConnection {
+  edges: [TransactionProviderWebhookLogPaginationEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type TransactionProviderWebhookLogPaginationEdge {
+  cursor: ConnectionCursor!
+  node: TransactionProviderWebhookLog!
 }
 
 type User {
@@ -2116,4 +2466,48 @@ input UserSignUpWithEmailVerifySchema {
 input UserUpdateDataSchema {
   name: String!
   phone: String
+}
+
+enum VERIFICATION_RECIPIENT_TYPE {
+  MERCHANT
+  USER
+}
+
+enum VERIFICATION_TARGET_TYPE {
+  EMAIL
+  PHONE
+}
+
+enum VERIFICATION_TYPE {
+  COMMON_EMAIL_VERIFICATION
+  COMMON_PHONE_NUMBER_VERIFICATION
+  PASSWORD_CHANGE_EMAIL_VERIFICATION
+  PASSWORD_RESET_EMAIL_VERIFICATION
+  SIGN_UP_EMAIL_VERIFICATION
+}
+
+type Verification {
+  canceledAt: DateTimeISO
+  completedAt: DateTimeISO
+  createdAt: DateTimeISO!
+  expiresAt: DateTimeISO!
+  id: ID!
+  payload: JSON!
+  recipientId: String
+  recipientType: VERIFICATION_RECIPIENT_TYPE!
+  target: String!
+  targetType: VERIFICATION_TARGET_TYPE!
+  type: VERIFICATION_TYPE!
+  updatedAt: DateTimeISO!
+}
+
+type VerificationPaginationConnection {
+  edges: [VerificationPaginationEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type VerificationPaginationEdge {
+  cursor: ConnectionCursor!
+  node: Verification!
 }

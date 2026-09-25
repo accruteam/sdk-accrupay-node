@@ -160,17 +160,35 @@ const sdk = new AccruPay({
 #### Transaction Client Sessions (Frontend flow)
 - `sdk.transactions.clientSessions.getBaseConfig()` - Get session configuration
 - `sdk.transactions.clientSessions.payments.start()` - Start client payment session
+  - Pass `methodType` to choose the payment rail the buyer will be asked for. Omit it for `PAYMENT_METHOD.CARD`
 - `sdk.transactions.clientSessions.payments.verify()` - Verify completed payment session
 - `sdk.transactions.clientSessions.paymentMethod.add.start()` - Start session to add payment method (without payment)
+  - Accepts the same optional `methodType`
 - `sdk.transactions.clientSessions.paymentMethod.add.verify()` - Verify completed add payment method session
+- `sdk.transactions.clientSessions.authorizations.start()` - Start client authorization session (hold funds, settle later)
+- `sdk.transactions.clientSessions.authorizations.verify()` - Verify completed authorization session
 - `sdk.transactions.clientSessions.getOne()` - Get session details (by id | token | providerCode | merchantInternalTransactionCode)
 - `sdk.transactions.clientSessions.getMany()` - List sessions
+  - A session is only marked cancelled when the provider cancels it. A declined or errored
+    session keeps its own status and is not returned by the `canceled` filter, because the
+    shopper can still retry it — read `status` to find those
 
 #### Transactions Payments (Server-initiated)
 - `sdk.transactions.payments.ach.initiate({ merchantTransactionProviderId?, transactionProvider?, data })`
   - Initiate ACH transaction using `MerchantApiServerAchPaymentTransactionCreateSchema`
 - `sdk.transactions.payments.paymentMethod.charge({ merchantTransactionProviderId?, transactionProvider?, data })`
   - Charge using a stored customer payment method via `MerchantApiServerPaymentMethodTransactionCreateSchema`
+  - Creates a new, independent transaction. If you are collecting funds from an existing authorization, use `sdk.transactions.authorizations.settle()` instead
+
+#### Transaction Authorizations (Authorize now, settle later)
+- `sdk.transactions.serverSessions.authorizations.paymentMethod.start({ merchantTransactionProviderId?, transactionProvider?, data })`
+  - Authorize a stored customer payment method via `MerchantApiServerPaymentMethodTransactionAuthorizationSessionStartSchema`, placing a hold on the funds
+- `sdk.transactions.serverSessions.authorizations.paymentMethod.verify({ id?, merchantInternalTransactionCode?, providerCode? })`
+  - Re-read an authorization session to pull its latest state
+- `sdk.transactions.authorizations.settle({ amount, id? | providerCode? | merchantInternalTransactionCode? })`
+  - Capture funds from a previously authorized transaction. Pass an `amount` lower than the authorized amount for a partial capture; the remainder of the hold is released
+- `sdk.transactions.authorizations.void({ id? | providerCode? | merchantInternalTransactionCode? })`
+  - Release an authorization hold without capturing any funds
 
 #### Payment Plans
 - `sdk.paymentPlans.getMany()` - List payment plans
@@ -360,6 +378,52 @@ const pmTx = await sdk.transactions.payments.paymentMethod.charge({
 });
 ```
 
+### Authorize then Settle (Server-Side)
+
+```typescript
+import AccruPay, { TRANSACTION_PROVIDER, CURRENCY, COUNTRY_ISO_2 } from '@accrupay/node';
+
+const sdk = new AccruPay({ apiSecret: process.env.ACCRUPAY_API_SECRET });
+
+// 1) Authorize - places a hold on the stored payment method
+const authorization = await sdk.transactions.serverSessions.authorizations.paymentMethod.start({
+  transactionProvider: TRANSACTION_PROVIDER.NUVEI,
+  data: {
+    amount: 250000n,
+    currency: CURRENCY.USD,
+    merchantCustomerPaymentMethodId: 'pm_123',
+    merchantInternalTransactionCode: 'renewal-auth-1',
+    billing: {
+      billingEmail: 'john@example.com',
+      billingFirstName: 'John',
+      billingLastName: 'Doe',
+      billingAddressCountry: COUNTRY_ISO_2.US,
+    },
+  },
+});
+
+console.log('Authorized:', authorization.transactions);
+
+// 2) Settle - captures the held funds. Do not call payments.paymentMethod.charge() here
+const settled = await sdk.transactions.authorizations.settle({
+  merchantInternalTransactionCode: 'renewal-auth-1',
+  amount: 250000n,
+});
+
+console.log('Settled:', settled.transaction);
+
+// Partial capture - settling less than the authorized amount releases the remainder
+const partiallySettled = await sdk.transactions.authorizations.settle({
+  merchantInternalTransactionCode: 'renewal-auth-1',
+  amount: 180000n,
+});
+
+// Or release the hold entirely without capturing funds
+const released = await sdk.transactions.authorizations.void({
+  merchantInternalTransactionCode: 'renewal-auth-1',
+});
+```
+
 ### Add Payment Method (Client Session)
 
 ```typescript
@@ -391,6 +455,45 @@ const transaction = await sdk.transactions.clientSessions.paymentMethod.add.veri
 
 console.log('Payment method stored:', transaction.paymentMethod);
 ```
+
+### Client-Side ACH (Bank Debit)
+
+Client sessions collect a card unless you ask for a different rail. Pass `methodType` to collect a US bank account instead; the frontend SDK reads it back off the session and renders the matching fields.
+
+```typescript
+import AccruPay, {
+  TRANSACTION_PROVIDER,
+  CURRENCY,
+  COUNTRY_ISO_2,
+  PAYMENT_METHOD,
+} from '@accrupay/node';
+
+const sdk = new AccruPay({ apiSecret: process.env.ACCRUPAY_API_SECRET });
+
+const session = await sdk.transactions.clientSessions.payments.start({
+  transactionProvider: TRANSACTION_PROVIDER.STRIPE,
+  data: {
+    amount: 10000n,
+    currency: CURRENCY.USD,
+    methodType: PAYMENT_METHOD.ACH,
+    merchantInternalCustomerCode: 'cust-1',
+    merchantInternalTransactionCode: `ach-${Date.now()}`,
+    billing: {
+      billingEmail: 'john@example.com',
+      billingFirstName: 'John',
+      billingLastName: 'Doe',
+      billingAddressCountry: COUNTRY_ISO_2.US,
+    },
+    storePaymentMethod: false,
+  },
+});
+```
+
+The same `methodType` works on `sdk.transactions.clientSessions.paymentMethod.add.start()` to store a bank account without charging it.
+
+Not every provider can collect every rail. Requesting one a provider does not support fails with `@resolve_supported_client_session_method_type/METHOD_TYPE_NOT_SUPPORTED`. Call `sdk.transactions.clientSessions.getBaseConfig()` first if you need to know what the configured provider accepts.
+
+Authorizations are card-only. `sdk.transactions.clientSessions.authorizations.start()` takes no `methodType`, because bank debits have no hold-then-capture step — there is nothing to authorize against. Use a payment session for ACH.
 
 ### Transaction Management
 
@@ -526,6 +629,6 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## Support
 
-- Documentation: [https://docs.accru.co](https://docs.accru.co)
+- Documentation: [https://docs.accrupay.com](https://docs.accrupay.com)
 - Issues: [GitHub Issues](https://github.com/accruteam/sdk-accrupay-node/issues)
 - Email: support@accru.co
